@@ -13,6 +13,8 @@ The original binary write truncates an existing output, including through a fina
 
 **Compatibility decision pending:** no automatic overwrite, even for an intentional rerun. Keep the original default name; no new overwrite flag is proposed. Hard-link support is required and the resulting file has tempfile's restrictive permissions on POSIX. Unsupported filesystems fail rather than falling back to destructive publication. Neither this pattern nor the test asserts crash/power-loss durability, cleanup after process death, hostile parent-directory replacement safety, or support on iOS/Windows. Cleanup failures after successful publication can still report an error despite a complete final file.
 
+**After an interrupted run:** check the selected output path before retrying. Abrupt termination can leave a `.sandpile-*.tmp` file, and the final MP3 may already have been published even if no success message appeared. If publication succeeded, the temporary name may be another hard link to the same file: do not edit or truncate it. Never sweep temporary names while another writer might be active. Once you have identified a leftover as belonging to a stopped invocation, preserve any wanted recording and remove only that leftover name; otherwise leave it alone. Choose a new output name to retry without risking the existing recording.
+
 ## Reproduce
 
 Install numpy and lameenc in an isolated environment, then from the repository root run:
