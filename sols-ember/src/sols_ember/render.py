@@ -172,13 +172,20 @@ _TEMPLATE = r'''<!doctype html>
     return node;
   };
 
+  // The embedded generation list is immutable for this viewer.
+  const generationButtons = generations.map((generation, index) => {
+    const button = make('button', '', `G${generation.generation} · ${generation.name}`);
+    button.type = 'button';
+    button.addEventListener('click', () => { selected = index; render(); });
+    byId('generationNav').appendChild(button);
+    return button;
+  });
+
   function renderNav() {
-    const nav = byId('generationNav');
-    clear(nav);
-    generations.forEach((generation, index) => {
-      const button = make('button', index === selected ? 'active' : '', `G${generation.generation} · ${generation.name}`);
-      button.addEventListener('click', () => { selected = index; render(); });
-      nav.appendChild(button);
+    generationButtons.forEach((button, index) => {
+      button.classList.toggle('active', index === selected);
+      if (index === selected) button.setAttribute('aria-current', 'true');
+      else button.removeAttribute('aria-current');
     });
   }
 
