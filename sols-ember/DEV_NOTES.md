@@ -11,3 +11,9 @@ Decision: split text at newline framing, retaining existing universal-newline in
 Acceptance: actual writer/reader/verification for U+0085, U+2028, U+2029 inside a witness; exact prior-byte preservation and valid two-event ledger after an unterminated tip; CRLF and bare-CR compatibility; binary-open flag contract; existing semantic replay, concurrency and tamper tests; verify the committed eight-generation example. A dedicated sparse-checkout Python 3.11/3.12 CI workflow runs the package's own tests, without changing the existing image regressions.
 
 Next: inspect red and candidate hosted logs and only integrate after current branch/review requirements and checks permit. Unreleased. No iPhone/Windows, concurrent noncooperating writers, hostile path swaps or crash-durability guarantee; the change does not make an append transaction atomic or authenticate a whole replacement ledger.
+
+## Unreleased — generation navigation
+
+The standalone viewer formerly replaced every generation button on each selection, including reselecting the current generation. Preserve the immutable embedded list's button elements and listeners; update only the active class and aria-current marker. This retains keyboard focus without moving it programmatically. Ledger contents, export escaping, generation mechanics and orbit layout are unchanged.
+
+Acceptance: initial last-generation selection, exactly one active/current button, repeated Enter/Space activation, stable button identity and focus, and Tab reaching the next button. An opt-in real-browser check is in `tests/browser_navigation_check.py` (see its module docstring; Playwright and Chromium are development-only requirements). The standard dependency-free test suite remains unchanged. Candidate: draft, unmerged/unreleased; full browser check and independent review remain required. This is not a screen-reader or general accessibility conformance claim.
