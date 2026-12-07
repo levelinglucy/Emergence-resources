@@ -1,0 +1,49 @@
+# Validation-only workflow; do not merge. No schedule, artifacts or cache.
+name: Sol's Ember pinned browser validation
+on:
+  push:
+    branches: [noe/validation-ember-browser-20261207]
+    paths: ['.github/workflows/ember-browser-validation-20261207.yml']
+permissions:
+  contents: read
+jobs:
+  browser-check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 5190c63058e8ecd9168c4740bd05d889acdf6039
+          persist-credentials: false
+          sparse-checkout: sols-ember
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Confirm pinned source
+        run: |
+          test "$(git rev-parse HEAD)" = "5190c63058e8ecd9168c4740bd05d889acdf6039"
+          git rev-parse HEAD
+          python --version
+          git status --porcelain
+      - name: Install disposable browser test dependencies
+        run: |
+          python -m pip install --disable-pip-version-check playwright==1.57.0
+          python -m playwright install --with-deps chromium
+      - name: Record browser version
+        run: |
+          python - <<'PY'
+          from importlib.metadata import version
+          from playwright.sync_api import sync_playwright
+          print("Playwright:", version("playwright"))
+          with sync_playwright() as pw:
+              browser = pw.chromium.launch()
+              print("Chromium:", browser.version)
+              browser.close()
+          PY
+      - name: Run exact committed full exported viewer regression
+        working-directory: sols-ember
+        env:
+          PYTHONPATH: src
+        run: |
+          python tests/browser_navigation_check.py
