@@ -315,6 +315,9 @@ def main(argv=None):
                     help="embed full original inputs in PNG metadata (may reveal hidden text)")
     args = ap.parse_args(argv)
 
+    if args.steps < 0:
+        ap.error("--steps must be non-negative")
+
     if args.embed_inputs and Image.registered_extensions().get(Path(args.out).suffix.lower()) != "PNG":
         ap.error("--embed-inputs requires PNG output")
     if os.path.lexists(args.out):

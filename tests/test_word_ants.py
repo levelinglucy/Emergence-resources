@@ -35,6 +35,30 @@ class WordAntPublicationTests(unittest.TestCase):
             self.assertEqual(path.read_bytes(), first)
             self.assertEqual([p.name for p in Path(folder).iterdir()], ["ants.png"])
 
+    def test_negative_step_budget_refused_before_rendering(self):
+        for budget in ("-1", "-100"):
+            with self.subTest(budget=budget), tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / "negative.png"
+                stderr = io.StringIO()
+                with redirect_stderr(stderr), patch.object(ants, "render_panel") as render:
+                    with self.assertRaises(SystemExit) as exc:
+                        ants.main(["--steps", budget, "--out", str(path), "ember"])
+                self.assertEqual(exc.exception.code, 2)
+                self.assertIn("--steps must be non-negative", stderr.getvalue())
+                render.assert_not_called()
+                self.assertEqual(list(Path(folder).iterdir()), [])
+
+    def test_zero_step_budget_still_publishes_png(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "zero.png"
+            with redirect_stderr(io.StringIO()):
+                ants.main(["--steps", "0", "--out", str(path), "ember"])
+            with ants.Image.open(path) as art:
+                self.assertEqual(art.format, "PNG")
+                self.assertEqual(art.size, (416, 668))
+                art.verify()
+            self.assertEqual([p.name for p in Path(folder).iterdir()], ["zero.png"])
+
     def test_png_encoder_failure_never_publishes_partial_art(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "failed.png"
