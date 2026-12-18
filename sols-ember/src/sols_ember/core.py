@@ -302,13 +302,20 @@ def _bare_text(text: str) -> str:
 def _temper(parent: dict[str, Any], generation: int) -> dict[str, Any]:
     prefix = _TEMPER_PREFIXES[parent["kind"]]
     text = f"{prefix}{_bare_text(parent['text'])}"
-    return make_trait(
-        text,
-        parent["kind"],
-        min(100, parent["heat"] + 2),
-        generation,
-        parents=(parent["id"],),
-    )
+    try:
+        return make_trait(
+            text,
+            parent["kind"],
+            min(100, parent["heat"] + 2),
+            generation,
+            parents=(parent["id"],),
+        )
+    except EmberError as exc:
+        # Preserve the v1 selection and payload rules. Identify the selected
+        # parent so callers can make an explicit, replayable choice instead.
+        raise EmberError(
+            f"cannot temper trait {parent['id']}: {exc}"
+        ) from exc
 
 
 def _available_spark(
