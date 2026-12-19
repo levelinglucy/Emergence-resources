@@ -74,7 +74,7 @@ _TEMPLATE = r'''<!doctype html>
     .detail { padding: 28px; }
     .detail-head { display: flex; align-items: end; justify-content: space-between; gap: 18px; flex-wrap: wrap; }
     .detail h2 { margin: 4px 0 0; font-size: clamp(1.8rem, 4vw, 3rem); letter-spacing: -.04em; }
-    .signature { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); font-size: .72rem; }
+    .signature { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); font-size: .72rem; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
     .metrics { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; margin: 25px 0; }
     .metric { padding: 16px; border: 1px solid var(--line); background: rgba(5,4,10,.36); border-radius: 16px; }
     .metric strong { display: block; font-size: 1.5rem; color: var(--gold); }
@@ -172,13 +172,20 @@ _TEMPLATE = r'''<!doctype html>
     return node;
   };
 
+  // The embedded generation list is immutable for this viewer.
+  const generationButtons = generations.map((generation, index) => {
+    const button = make('button', '', `G${generation.generation} · ${generation.name}`);
+    button.type = 'button';
+    button.addEventListener('click', () => { selected = index; render(); });
+    byId('generationNav').appendChild(button);
+    return button;
+  });
+
   function renderNav() {
-    const nav = byId('generationNav');
-    clear(nav);
-    generations.forEach((generation, index) => {
-      const button = make('button', index === selected ? 'active' : '', `G${generation.generation} · ${generation.name}`);
-      button.addEventListener('click', () => { selected = index; render(); });
-      nav.appendChild(button);
+    generationButtons.forEach((button, index) => {
+      button.classList.toggle('active', index === selected);
+      if (index === selected) button.setAttribute('aria-current', 'true');
+      else button.removeAttribute('aria-current');
     });
   }
 
@@ -274,7 +281,7 @@ _TEMPLATE = r'''<!doctype html>
     const generation = generations[selected];
     byId('generationLabel').textContent = `Generation ${generation.generation} · ${generation.logical_time}`;
     byId('generationName').textContent = generation.name;
-    byId('signature').textContent = `state ${generation.state_hash.slice(0, 16)}…`;
+    byId('signature').textContent = `state ${generation.state_hash.slice(0, 16)}… · replay ${events[selected].schema} · event ${events[selected].hash}`;
     byId('witness').textContent = `“${generation.witness.text}” — ${generation.witness.author}`;
     renderNav(); renderMetrics(generation); renderTraits(generation); renderCounts(generation); renderAsh(generation); drawOrbit();
   }
