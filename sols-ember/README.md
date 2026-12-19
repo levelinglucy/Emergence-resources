@@ -101,9 +101,17 @@ The chain proves internal consistency relative to its retained event tip. As wit
 
 ## Determinism
 
-A transition’s entropy is derived from the root seed, the previous state hash, and every declared input to the transition. A schema-defined SHA-256 counter generator supplies all choices, avoiding dependence on Python’s evolving random helper methods. The same verified parent and the same arguments produce the same generation data regardless of dictionary insertion order, Python hash randomisation, or wall-clock time.
+A transition’s entropy is derived from the root seed, the previous state hash, and every declared input to the transition. A schema-defined SHA-256 counter generator supplies all choices, avoiding dependence on Python’s evolving random helper methods. The same verified parent, replay schema and arguments produce the same generation data regardless of dictionary insertion order, Python hash randomisation, or wall-clock time.
 
 Replay semantics are a compatibility contract: behavior must never change underneath an existing schema identifier. A future engine that changes trait templates, scoring, transformation, canonical output, or the stable random mapping must introduce a new schema while retaining a v1 verifier for existing ledgers.
+
+## Opt-in reference braids (unreleased candidate)
+
+Existing lineages default to `sols-ember/1`. If an automatic braid would exceed the 2,000-code-point trait limit, v1 continues to reject it. The optional `sols-ember/2` continuation uses a short reference to the same parent IDs instead, retaining their full texts in active/ash. Fitting quotations, parent selection and RNG mapping are unchanged. This does not fix overlength tempering or guarantee that every transition succeeds.
+
+To preview an upgrade, use `sols-ember propose lineage.jsonl --name Next --upgrade-reference-braids`. It prints the selected replay schema and full parent event tip without modifying the ledger. To commit that proposal with the same arguments, use `sols-ember step lineage.jsonl --name Next --upgrade-reference-braids --expect-tip EVENT_HASH` (substitute the printed tip). The writer rechecks the verified tip while holding the existing lock. After the first v2 event, subsequent proposals and steps inherit v2; downgrades and unknown schemas are rejected. Genesis and the default demo remain v1. The schema label is hashed in each event envelope, and each event is replayed with its declared rules.
+
+Old software cannot verify or inspect a mixed v1/v2 ledger, even when asking to show an earlier generation. If old-client access is needed, retain an independently verified read-only pre-upgrade copy and its event tip before opting in. The canonical ledger prefix is never relabeled or rewritten. Do not truncate the canonical history to downgrade. Python callers should pass `schema=REFERENCE_SCHEMA` from `sols_ember.core` to `evolve` for v2; on the first v2 append, pass `schema=REFERENCE_SCHEMA` and `expected_tip` to `append_generation`. Subsequent appends inherit the verified tip schema if omitted, but callers must still select the matching engine policy for proposals.
 
 ## Files
 

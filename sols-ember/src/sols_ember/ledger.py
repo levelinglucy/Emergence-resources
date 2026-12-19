@@ -9,7 +9,10 @@ import os
 from pathlib import Path
 from typing import Any, Iterable
 
-from .core import EmberError, SCHEMA, evolve, genesis, make_trait, state_hash
+from .core import (
+    EmberError, REFERENCE_SCHEMA, SCHEMA, SUPPORTED_SCHEMAS,
+    evolve, genesis, make_trait, state_hash,
+)
 
 
 ZERO_HASH = "0" * 64
@@ -24,10 +27,10 @@ def _event_hash(event_without_hash: dict[str, Any]) -> str:
 
 
 def make_event(
-    generation: dict[str, Any], *, sequence: int, previous_hash: str
+    generation: dict[str, Any], *, sequence: int, previous_hash: str, schema: str = SCHEMA
 ) -> dict[str, Any]:
     event = {
-        "schema": SCHEMA,
+        "schema": schema,
         "sequence": sequence,
         "type": "genesis" if sequence == 0 else "transition",
         "previous_hash": previous_hash,
@@ -184,7 +187,9 @@ def _validate_genesis(generation: dict[str, Any]) -> None:
         raise EmberError("genesis does not replay from its declared inputs")
 
 
-def _validate_transition(previous: dict[str, Any], current: dict[str, Any]) -> None:
+def _validate_transition(
+    previous: dict[str, Any], current: dict[str, Any], *, schema: str
+) -> None:
     prev_active, prev_ash = _validate_state(previous)
     active, ash = _validate_state(current)
     if current["generation"] != previous["generation"] + 1:
@@ -313,7 +318,7 @@ def _validate_transition(previous: dict[str, Any], current: dict[str, Any]) -> N
         if ash[trait_id] != source:
             raise EmberError("an immutable trait changed while in ash")
 
-    expected = evolve(previous, **transition_inputs)
+    expected = evolve(previous, **transition_inputs, schema=schema)
     if canonical_json(current) != canonical_json(expected):
         raise EmberError("transition does not replay from its declared inputs")
 
@@ -323,14 +328,20 @@ def verify_events(events: list[dict[str, Any]]) -> dict[str, Any]:
         raise EmberError("ledger is empty")
     previous_hash = ZERO_HASH
     previous_generation: dict[str, Any] | None = None
+    previous_schema = SCHEMA
     for index, event in enumerate(events):
         if not isinstance(event, dict):
             raise EmberError(f"event {index} is not an object")
         required = {"schema", "sequence", "type", "previous_hash", "generation", "hash"}
         if set(event) != required:
             raise EmberError(f"event {index} has an invalid shape")
-        if event["schema"] != SCHEMA:
-            raise EmberError(f"event {index} uses unsupported schema {event['schema']!r}")
+        schema = event["schema"]
+        if schema not in SUPPORTED_SCHEMAS:
+            raise EmberError(f"event {index} uses unsupported schema {schema!r}")
+        if index == 0 and schema != SCHEMA:
+            raise EmberError("genesis must use the v1 schema")
+        if previous_schema == REFERENCE_SCHEMA and schema != REFERENCE_SCHEMA:
+            raise EmberError(f"event {index} attempts a replay schema downgrade")
         if isinstance(event["sequence"], bool) or not isinstance(event["sequence"], int) or event["sequence"] != index:
             raise EmberError(f"event {index} has the wrong sequence number")
         expected_type = "genesis" if index == 0 else "transition"
@@ -349,7 +360,8 @@ def verify_events(events: list[dict[str, Any]]) -> dict[str, Any]:
         if previous_generation is None:
             _validate_genesis(generation)
         else:
-            _validate_transition(previous_generation, generation)
+            _validate_transition(previous_generation, generation, schema=schema)
+        previous_schema = schema
         previous_hash = event["hash"]
         previous_generation = generation
     assert previous_generation is not None
@@ -453,19 +465,32 @@ def write_genesis(path: str | os.PathLike[str], generation: dict[str, Any]) -> d
 
 
 def append_generation(
-    path: str | os.PathLike[str], generation: dict[str, Any]
+    path: str | os.PathLike[str], generation: dict[str, Any], *,
+    schema: str | None = None, expected_tip: str | None = None,
 ) -> dict[str, Any]:
+    """Append under the verified tip policy, or explicitly upgrade from a pinned tip."""
     ledger_path = Path(path)
     try:
         with _ledger_lock(ledger_path, exclusive=True) as locked_handle:
             events = _read_ledger_unlocked(ledger_path)
             summary = verify_events(events)
+            if expected_tip is not None and expected_tip != summary["final_event_hash"]:
+                raise EmberError("ledger tip changed since proposal")
+            previous_schema = events[-1]["schema"]
+            selected_schema = previous_schema if schema is None else schema
+            if selected_schema not in SUPPORTED_SCHEMAS:
+                raise EmberError(f"unsupported replay schema {selected_schema!r}")
+            if previous_schema == REFERENCE_SCHEMA and selected_schema != REFERENCE_SCHEMA:
+                raise EmberError("cannot downgrade the replay schema")
+            if selected_schema != previous_schema and expected_tip is None:
+                raise EmberError("schema upgrade requires the expected ledger tip")
             if generation.get("generation") != summary["final_generation"] + 1:
                 raise EmberError("proposed generation does not follow the ledger tip")
             event = make_event(
                 generation,
                 sequence=len(events),
                 previous_hash=summary["final_event_hash"],
+                schema=selected_schema,
             )
             verify_events(events + [event])
             # A valid JSONL tip need not have a final newline. Preserve its bytes
