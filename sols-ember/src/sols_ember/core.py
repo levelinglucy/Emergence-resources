@@ -335,6 +335,15 @@ def _available_spark(
         f"Hold ‘{_bare_text(parents[0]['text'])}’ while testing it through "
         f"‘{_bare_text(parents[1]['text'])}’"
     )
+    # Preserve every previously valid braid and the original RNG consumption.
+    # An overlength quote cannot become a trait, but the complete parent texts
+    # remain in the lineage. Use explicit content references rather than
+    # truncation or a different pair of parents.
+    if len(unicodedata.normalize("NFC", text).strip()) > 2_000:
+        text = (
+            f"Braid by reference: hold {parents[0]['id']} while testing it "
+            f"through {parents[1]['id']} (full parent texts retained in lineage)."
+        )
     return make_trait(
         text,
         "tension",
