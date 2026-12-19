@@ -81,6 +81,8 @@ sols-ember export lineage.jsonl lineage.html
 
 `--protect TRAIT_ID` guarantees an active trait a place for that transition. `--refuse TRAIT_ID` deliberately banks it with an explicit reason. A trait cannot be both protected and refused. Refusal is local to that transition: the trait remains inspectable in ash and may be considered by a later tide.
 
+Trait text is limited to 2,000 Unicode code points after NFC normalization and trimming. A valid contribution near that limit may become too long when a later temper operation adds its prefix. If a proposal or step reports `cannot temper trait TRAIT_ID`, try `--protect TRAIT_ID` to preserve that active trait unchanged, or `--refuse TRAIT_ID` to bank it without truncation. These choices apply to that transition and are subject to available capacity and other validation rules. A failed temper is reported before appending a new event; neither workaround changes the v1 replay policy. This does not resolve a separate overlength braid when the finite spark list is exhausted.
+
 ## What verification checks
 
 Verification is semantic as well as cryptographic. It checks that:
