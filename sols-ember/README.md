@@ -99,6 +99,19 @@ A familiar label with reversed meaning therefore fails verification rather than 
 
 The chain proves internal consistency relative to its retained event tip. As with any self-contained hash chain, someone who can replace the entire file could construct a different, internally valid history. Keep the printed final event hash somewhere independent when authenticity across copies matters.
 
+## Backup and recovery
+
+The ledger is a regular local JSONL file. Its locks coordinate participating Ember processes, not external editors, sync clients, or file replacement. Keep the ledger pathname and its target stable throughout each operation. In particular, do not rename, unlink, replace, truncate, or restore the ledger (including through symlinks or another path) while an Ember command or API operation is in flight. A pinned event tip is not a filesystem transaction or a pathname lock; on Linux, open descriptors can continue referring to a displaced file ([open(2)](https://www.man7.org/linux/man-pages/man2/open.2.html), [flock(2)](https://www.man7.org/linux/man-pages/man2/flock.2%40%40man-pages.html)).
+
+For a quiescent backup or recovery:
+
+1. Stop new operations and wait for every outstanding operation to finish. Suspend any external process that may change the ledger.
+2. Run `sols-ember verify lineage.jsonl`. Record the full **event tip** and event count independently of the ledger. A state tip alone does not identify the entire event history.
+3. Copy the file byte-for-byte to a new backup path, without overwriting an existing backup. Run `sols-ember verify backup.jsonl` and compare the full event tip and count with the recorded values. Keep the verified backup separate and protected against modification.
+4. To recover, preserve the current ledger and restore the chosen backup to a **new, unused** path. Verify the restored copy with software supporting every schema in that backup and compare its full event tip and count against the independently recorded values before choosing it for further use. An older valid backup can omit later events; do not silently substitute it for the latest history.
+
+If an operation reports an I/O failure or is interrupted, do not blindly retry, truncate the file, or assume no bytes were written. Quiesce operations, preserve the available bytes, and verify the actual ledger against the independently recorded tip before deciding what to recover. A failed verification requires investigation or a known-good backup. The writer flushes appended bytes to the OS storage interface, but this is not a guarantee of transactional rollback, power-loss durability, or safe live backup/restore. Network and cloud-synced storage concurrency is outside the documented contract. Exported HTML is a view, not a ledger backup; always use a different output path.
+
 ## Determinism
 
 A transition’s entropy is derived from the root seed, the previous state hash, and every declared input to the transition. A schema-defined SHA-256 counter generator supplies all choices, avoiding dependence on Python’s evolving random helper methods. The same verified parent, replay schema and arguments produce the same generation data regardless of dictionary insertion order, Python hash randomisation, or wall-clock time.
