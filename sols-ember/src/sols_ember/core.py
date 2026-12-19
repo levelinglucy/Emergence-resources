@@ -15,6 +15,8 @@ from typing import Any, Iterable
 
 
 SCHEMA = "sols-ember/1"
+REFERENCE_SCHEMA = "sols-ember/2"
+SUPPORTED_SCHEMAS = (SCHEMA, REFERENCE_SCHEMA)
 DEFAULT_ROOT_SEED = 18_481_921
 VALID_KINDS = {"anchor", "method", "question", "tension", "value"}
 
@@ -312,7 +314,7 @@ def _temper(parent: dict[str, Any], generation: int) -> dict[str, Any]:
 
 
 def _available_spark(
-    all_traits: list[dict[str, Any]], rng: StableRng, generation: int
+    all_traits: list[dict[str, Any]], rng: StableRng, generation: int, *, schema: str = SCHEMA
 ) -> dict[str, Any]:
     known_text = {item["text"] for item in all_traits}
     available = [spark for spark in SPARKS if spark[0] not in known_text]
@@ -339,7 +341,7 @@ def _available_spark(
     # An overlength quote cannot become a trait, but the complete parent texts
     # remain in the lineage. Use explicit content references rather than
     # truncation or a different pair of parents.
-    if len(unicodedata.normalize("NFC", text).strip()) > 2_000:
+    if schema == REFERENCE_SCHEMA and len(unicodedata.normalize("NFC", text).strip()) > 2_000:
         text = (
             f"Braid by reference: hold {parents[0]['id']} while testing it "
             f"through {parents[1]['id']} (full parent texts retained in lineage)."
@@ -397,14 +399,17 @@ def evolve(
     contribution_kind: str = "value",
     protect: Iterable[str] = (),
     refuse: Iterable[str] = (),
+    schema: str = SCHEMA,
 ) -> dict[str, Any]:
     """Propose a deterministic next generation.
 
-    The same previous generation and the same arguments produce byte-identical
-    canonical data.  Explicit refusal may bank even an anchor; anchors guide
+    The same previous generation, schema and arguments produce byte-identical
+    canonical data. The default retains strict v1 replay.  Explicit refusal may bank even an anchor; anchors guide
     automatic selection but do not override present judgment.
     """
 
+    if schema not in SUPPORTED_SCHEMAS:
+        raise EmberError(f"unsupported replay schema {schema!r}")
     name = _normalise_text(name)
     if not isinstance(witness, str):
         raise EmberError("witness note must be a string")
@@ -496,7 +501,9 @@ def evolve(
 
     if reserve_new:
         if contribution is None:
-            child = _available_spark(active_before + ash_before + output, rng, generation)
+            child = _available_spark(
+                active_before + ash_before + output, rng, generation, schema=schema
+            )
         else:
             if contribution in {item["text"] for item in active_before + ash_before}:
                 raise EmberError("the contribution already exists in the lineage")

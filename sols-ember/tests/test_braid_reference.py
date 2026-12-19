@@ -8,7 +8,10 @@ import unittest
 
 from sols_ember import core
 from sols_ember.cli import main
-from sols_ember.ledger import read_ledger, verify_ledger
+from sols_ember.ledger import (
+    ZERO_HASH, append_generation, make_event, read_ledger, verify_events, verify_ledger,
+    write_genesis,
+)
 
 
 class BraidReferenceTests(unittest.TestCase):
@@ -43,16 +46,25 @@ class BraidReferenceTests(unittest.TestCase):
                         18, parents=(left["id"], right["id"])
                     )
                     actual_rng = core.StableRng("a1" * 32)
-                    actual = core._available_spark(traits, actual_rng, 18)
+                    actual = core._available_spark(traits, actual_rng, 18, schema=core.REFERENCE_SCHEMA)
+                    legacy_rng = core.StableRng("a1" * 32)
+                    if target <= 2000:
+                        self.assertEqual(core._available_spark(traits, legacy_rng, 18), expected)
+                    else:
+                        with self.assertRaises(core.EmberError):
+                            core._available_spark(traits, legacy_rng, 18)
+                    self.assertEqual(actual_rng.random(), legacy_rng.random())
+                    # Reset a comparison RNG because both paths consumed one extra draw.
+                    expected_rng.random()
                     self.assertEqual(actual, expected)
                     self.assertEqual(actual_rng.random(), expected_rng.random())
 
     def test_cli_reference_braid_preserves_ledger_and_progresses(self):
-        def command(*args):
+        def command(*args, expected_status=0):
             stdout, stderr = io.StringIO(), io.StringIO()
             with redirect_stdout(stdout), redirect_stderr(stderr):
                 status = main(list(map(str, args)))
-            self.assertEqual(status, 0, stderr.getvalue())
+            self.assertEqual(status, expected_status, stderr.getvalue())
             return stdout.getvalue()
 
         for unit in ("x", "😀", "e\u0301"):
@@ -71,15 +83,32 @@ class BraidReferenceTests(unittest.TestCase):
                     end = 18 if length == 1923 else 21
                     for index in range(18, end + 1):
                         before = ledger.read_bytes()
-                        previous = read_ledger(ledger)[-1]["generation"]
-                        preview = command("propose", ledger, "--name", f"G{index}", "--pressure", 0.35)
+                        old_events = read_ledger(ledger)
+                        previous = old_events[-1]["generation"]
+                        tip = old_events[-1]["hash"]
+                        opts = ["--name", f"G{index}", "--pressure", "0.35", "--expect-tip", tip]
+                        if index == 18 and length == 2000:
+                            command("propose", ledger, *opts, expected_status=2)
+                            command("step", ledger, *opts, expected_status=2)
+                            self.assertEqual(ledger.read_bytes(), before)
+                            opts.append("--upgrade-reference-braids")
+                        preview = command("propose", ledger, *opts)
                         self.assertEqual(ledger.read_bytes(), before)
-                        command("step", ledger, "--name", f"G{index}", "--pressure", 0.35)
+                        command("step", ledger, *opts)
                         self.assertTrue(ledger.read_bytes().startswith(before))
                         self.assertEqual(verify_ledger(ledger)["final_generation"], index)
-                        current = read_ledger(ledger)[-1]["generation"]
+                        event = read_ledger(ledger)[-1]
+                        current = event["generation"]
+                        schema = core.REFERENCE_SCHEMA if length == 2000 else core.SCHEMA
+                        self.assertEqual(event["schema"], schema)
+                        self.assertIn(schema, preview)
+                        self.assertIn(tip, preview)
                         self.assertIn(current["state_hash"], preview)
-                        self.assertEqual(core.evolve(previous, **current["transition_inputs"]), current)
+                        self.assertEqual(core.evolve(previous, **current["transition_inputs"], schema=schema), current)
+                        if index == 18 and length == 2000:
+                            mislabeled = make_event(current, sequence=index, previous_hash=tip)
+                            with self.assertRaises(core.EmberError):
+                                verify_events(old_events + [mislabeled])
                         retained = current["state"]["active"] + current["state"]["ash"]
                         self.assertTrue(all(t in retained for t in previous["state"]["active"] + previous["state"]["ash"]))
                         if index == 18:
@@ -94,6 +123,43 @@ class BraidReferenceTests(unittest.TestCase):
                                 self.assertIn(long["id"], child["text"])
                                 self.assertIn(long, retained)
                                 self.assertIn(original, retained)
+
+
+    def test_explicit_upgrade_requires_pinned_tip_and_never_downgrades(self):
+        first = core.genesis(hearth_size=3)
+        second = core.evolve(first, name="Ordinary transition")
+        self.assertEqual(second, core.evolve(first, name="Ordinary transition", schema=core.REFERENCE_SCHEMA))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "lineage.jsonl"
+            genesis_event = write_genesis(path, first)
+            prefix = path.read_bytes()
+            for kwargs in ({"schema": core.REFERENCE_SCHEMA},
+                           {"schema": core.REFERENCE_SCHEMA, "expected_tip": ZERO_HASH},
+                           {"schema": "sols-ember/999"}):
+                with self.assertRaises(core.EmberError):
+                    append_generation(path, second, **kwargs)
+                self.assertEqual(path.read_bytes(), prefix)
+            upgraded = append_generation(path, second, schema=core.REFERENCE_SCHEMA,
+                                         expected_tip=genesis_event["hash"])
+            self.assertEqual(upgraded["previous_hash"], genesis_event["hash"])
+            self.assertTrue(path.read_bytes().startswith(prefix))
+            self.assertEqual(verify_ledger(path)["final_generation"], 1)
+            third = core.evolve(second, name="Continue", schema=core.REFERENCE_SCHEMA)
+            before = path.read_bytes()
+            with self.assertRaisesRegex(core.EmberError, "downgrade"):
+                append_generation(path, third, schema=core.SCHEMA)
+            self.assertEqual(path.read_bytes(), before)
+            events = read_ledger(path)
+            downgrade = make_event(third, sequence=2, previous_hash=upgraded["hash"])
+            with self.assertRaisesRegex(core.EmberError, "downgrade"):
+                verify_events(events + [downgrade])
+            unknown = make_event(third, sequence=2, previous_hash=upgraded["hash"], schema="sols-ember/999")
+            with self.assertRaisesRegex(core.EmberError, "unsupported"):
+                verify_events(events + [unknown])
+            with self.assertRaisesRegex(core.EmberError, "genesis"):
+                verify_events([make_event(first, sequence=0, previous_hash=ZERO_HASH, schema=core.REFERENCE_SCHEMA)])
+            self.assertEqual(append_generation(path, third)["schema"], core.REFERENCE_SCHEMA)
+            self.assertEqual(verify_ledger(path)["final_generation"], 2)
 
 
 if __name__ == "__main__":
