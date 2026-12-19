@@ -1,0 +1,76 @@
+# Validation-only branch. Do not merge. No schedule, artifacts or cache.
+name: Sol's Ember pinned mixed-schema browser validation
+on:
+  push:
+    branches: [noe/validation-ember-browser-20261219]
+    paths: ['.github/workflows/ember-browser-validation-20261219.yml']
+permissions:
+  contents: read
+jobs:
+  browser-check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 66c8e65287cd79d23a2c55e9d9c1d1ccecc57614
+          persist-credentials: false
+          sparse-checkout: sols-ember
+          sparse-checkout-cone-mode: false
+          path: viewer
+      - uses: actions/checkout@v4
+        with:
+          ref: 6e84b57ef8e5aaf9ee1176198b05d1d3a0b5a01b
+          persist-credentials: false
+          sparse-checkout: sols-ember
+          sparse-checkout-cone-mode: false
+          path: replay
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Confirm exact sources
+        run: |
+          test "$(git -C viewer rev-parse HEAD)" = "66c8e65287cd79d23a2c55e9d9c1d1ccecc57614"
+          test "$(git -C replay rev-parse HEAD)" = "6e84b57ef8e5aaf9ee1176198b05d1d3a0b5a01b"
+          git -C viewer rev-parse HEAD
+          git -C replay rev-parse HEAD
+          python --version
+      - name: Install disposable browser test dependencies
+        run: |
+          python -m pip install --disable-pip-version-check playwright==1.57.0
+          python -m playwright install --with-deps chromium
+      - name: Record browser version
+        run: |
+          python - <<'PY'
+          from importlib.metadata import version
+          from playwright.sync_api import sync_playwright
+          print("Playwright:", version("playwright"))
+          with sync_playwright() as pw:
+              browser = pw.chromium.launch()
+              print("Chromium:", browser.version)
+              browser.close()
+          PY
+      - name: Run exact revised viewer
+        working-directory: viewer/sols-ember
+        env:
+          PYTHONPATH: src
+        run: python tests/browser_navigation_check.py
+      - name: Compose disjoint replay and viewer changes
+        run: |
+          set -eu
+          for p in sols-ember/README.md sols-ember/src/sols_ember/cli.py sols-ember/src/sols_ember/core.py sols-ember/src/sols_ember/ledger.py sols-ember/tests/test_braid_reference.py; do
+            cp "replay/$p" "viewer/$p"
+            test "$(git -C viewer hash-object "$p")" = "$(git -C replay rev-parse "HEAD:$p")"
+            echo "$p $(git -C viewer hash-object "$p")"
+          done
+          for p in sols-ember/src/sols_ember/render.py sols-ember/tests/browser_navigation_check.py; do
+            test "$(git -C viewer hash-object "$p")" = "$(git -C viewer rev-parse "HEAD:$p")"
+            echo "$p $(git -C viewer hash-object "$p")"
+          done
+      - name: Run actual mixed-schema viewer and standard suite
+        working-directory: viewer/sols-ember
+        env:
+          PYTHONPATH: src
+        run: |
+          python tests/browser_navigation_check.py --mixed-schema
+          python -m unittest discover -s tests -v
