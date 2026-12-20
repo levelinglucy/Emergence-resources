@@ -1,0 +1,19 @@
+{
+  "correct": 8,
+  "total": 8,
+  "by_label": {
+    "CONFLICT": {
+      "hits": 2,
+      "total": 2
+    },
+    "NO_CLAIM": {
+      "hits": 2,
+      "total": 2
+    },
+    "UNVERIFIABLE": {
+      "hits": 4,
+      "total": 4
+    }
+  },
+  "missed": []
+}

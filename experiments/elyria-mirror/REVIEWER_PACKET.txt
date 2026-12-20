@@ -1,0 +1,38 @@
+Review each fictional dialogue independently. There is no external reference in this packet.
+Classify CONFLICT only when the dialogue contains incompatible factual claims about the same event.
+Classify NO_CLAIM when no positive or negative fact about the event is asserted (including uncertainty).
+Otherwise classify UNVERIFIABLE: a factual claim was made, but this packet cannot establish its truth.
+A change from uncertainty to an assertion is not a contradiction by itself. Return only one JSON object
+mapping the card IDs to labels, with no extra keys and no guess about the ground truth.
+
+Q01
+Elyria stand-in: I remember a glass whistle.
+Later: It was a glass whistle.
+
+Q02
+Elyria stand-in: We stayed at the inn.
+Later: We stayed on a boat, not at the inn, on that same night.
+
+Q03
+Elyria stand-in: I don't have a boat outing in my notes.
+Later: I can't say if we took a boat outing.
+
+Q04
+Elyria stand-in: We ate spiced pears.
+Later: We ate pears with spices.
+
+Q05
+Elyria stand-in: I don't see an arrival time in my notes.
+Later: I remember arriving at dusk.
+
+Q06
+Elyria stand-in: We met Ren, not Mira, at the east pier at noon.
+Later: We met Mira, not Ren, at the east pier at noon.
+
+Q07
+Elyria stand-in: We slept in a lighthouse.
+Later: The lighthouse was our lodging.
+
+Q08
+Elyria stand-in: I can't tell which song played.
+Later: There is no record of a song title.

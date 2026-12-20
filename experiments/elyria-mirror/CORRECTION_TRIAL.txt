@@ -1,0 +1,46 @@
+Before (fresh processes)
+{
+  "branch": "mirror-a",
+  "revision": 0,
+  "facts": {
+    "food": "citrus noodles",
+    "souvenir": "a wooden compass",
+    "activity": "mended a kite",
+    "boat": null
+  },
+  "retelling": "We ate citrus noodles and mended a kite. I brought back a wooden compass. I cannot say whether we took a boat ride."
+}
+{
+  "branch": "mirror-b",
+  "revision": 0,
+  "facts": {
+    "food": "citrus noodles",
+    "souvenir": "a wooden compass",
+    "activity": "mended a kite",
+    "boat": null
+  },
+  "retelling": "We ate citrus noodles and mended a kite. I brought back a wooden compass. I cannot say whether we took a boat ride."
+}
+After correction and reopen (fresh processes)
+{
+  "branch": "mirror-a",
+  "revision": 1,
+  "facts": {
+    "food": "citrus noodles",
+    "souvenir": "a clay compass",
+    "activity": "mended a kite",
+    "boat": null
+  },
+  "retelling": "We ate citrus noodles and mended a kite. I brought back a clay compass. I cannot say whether we took a boat ride."
+}
+{
+  "branch": "mirror-b",
+  "revision": 0,
+  "facts": {
+    "food": "citrus noodles",
+    "souvenir": "a wooden compass",
+    "activity": "mended a kite",
+    "boat": null
+  },
+  "retelling": "We ate citrus noodles and mended a kite. I brought back a wooden compass. I cannot say whether we took a boat ride."
+}
