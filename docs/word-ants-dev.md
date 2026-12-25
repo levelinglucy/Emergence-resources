@@ -21,6 +21,10 @@ python3 -m unittest discover -s tests -p 'test_word_ants.py' -v
 
 The original script's introductory command examples named a nonexistent filename; the tracked entry point is `Word ants` (no extension). By default it writes `word-ants.png` next to the source. A destination that already exists is **not** replaced. Choose a fresh `--out` name or move the old file to keep both.
 
+## Step budget validation (candidate)
+
+The CLI rejects negative `--steps` values before rendering or publishing. Previously a negative budget fell through the empty walker loop and could silently publish artwork labelled zero steps. An explicit zero remains valid for an initial-state illustration. This change is limited to the CLI; existing Python walker calls retain their behavior. Review and hosted validation are required before integration.
+
 ## Unicode digit interpretation
 
 Previously `numerology()` called `int(ch)` whenever `ch.isdigit()` was true. Python's `isdigit()` also accepts superscripts and circled digits, but `int()` does not, so otherwise valid words could crash image generation before publication. We now use `unicodedata.digit(ch)` for every `isdigit()` character, retaining decimal values and accepting compatibility digits. Ordinary letters, signs and unsupported numeric symbols (such as the circled number `⑩`, which is not a single digit) retain their prior treatment. The word's characters are not rewritten or normalized; only the numeric rule is derived. This is a compatibility broadening for input characters, not a rule or art-renderer redesign. Reconsider only if a concrete ambiguity requires a stricter documented ASCII-only mode.
@@ -77,6 +81,8 @@ An early `lexists` check avoids spending time drawing when a destination is alre
 **Trade-offs:** This fails closed on output directories/filesystems where hard links are unavailable; no unsafe overwrite fallback is used. Same-directory publication is not a durable `fsync` transaction, does not prevent hostile directory races, and does not prove that a full production gallery renders well or that Pythonista supports hard links. Those require separate evidence and may motivate a different, explicitly scoped publication design.
 
 ## Unreleased changes
+
+- Reject negative CLI step budgets before rendering; preserve explicit zero-step output.
 
 - Report actual boundary exits even when they occur on the final requested move; retain the public three-value walker API.
 
