@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 from typing import Any, Sequence
 
-from .core import DEFAULT_ROOT_SEED, EmberError, VALID_KINDS, evolve, genesis
+from .core import DEFAULT_ROOT_SEED, EmberError, REFERENCE_SCHEMA, VALID_KINDS, evolve, genesis
 from .ledger import (
     append_generation,
     canonical_json,
@@ -64,6 +64,10 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument("--kind", choices=sorted(VALID_KINDS), default="value")
         command.add_argument("--protect", action="append", default=[], metavar="TRAIT_ID")
         command.add_argument("--refuse", action="append", default=[], metavar="TRAIT_ID")
+        command.add_argument("--upgrade-reference-braids", action="store_true",
+                             help="explicitly continue this lineage under replay schema v2")
+        command.add_argument("--expect-tip", metavar="EVENT_HASH",
+                             help="require the exact verified event tip from a previous proposal")
 
     propose = sub.add_parser("propose", help="preview the next generation without writing")
     add_transition_options(propose)
@@ -93,11 +97,15 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _next_generation(args: argparse.Namespace) -> dict[str, Any]:
+def _next_generation(args: argparse.Namespace) -> tuple[dict[str, Any], str, str]:
     events = read_ledger(args.ledger)
-    verify_events(events)
+    summary = verify_events(events)
+    tip = summary["final_event_hash"]
+    if args.expect_tip is not None and args.expect_tip != tip:
+        raise EmberError("ledger tip does not match --expect-tip")
     previous = events[-1]["generation"]
-    return evolve(
+    schema = REFERENCE_SCHEMA if args.upgrade_reference_braids else events[-1]["schema"]
+    generation = evolve(
         previous,
         name=args.name,
         pressure=args.pressure,
@@ -106,7 +114,9 @@ def _next_generation(args: argparse.Namespace) -> dict[str, Any]:
         contribution_kind=args.kind,
         protect=args.protect,
         refuse=args.refuse,
+        schema=schema,
     )
+    return generation, schema, tip
 
 
 def _trait_text(generation: dict[str, Any], trait_id: str) -> str:
@@ -182,14 +192,17 @@ def run(args: argparse.Namespace) -> int:
         return 0
 
     if args.command == "propose":
-        _print_generation(_next_generation(args))
+        generation, schema, tip = _next_generation(args)
+        _print_generation(generation)
+        print(f"Replay schema {schema}; parent event tip {tip}")
         print("\nProposal only; ledger was not modified.")
         return 0
 
     if args.command == "step":
-        generation = _next_generation(args)
-        event = append_generation(args.ledger, generation)
+        generation, schema, tip = _next_generation(args)
+        event = append_generation(args.ledger, generation, schema=schema, expected_tip=tip)
         _print_generation(generation)
+        print(f"Replay schema {event['schema']}")
         print(f"\nCommitted event {event['hash'][:16]}…")
         return 0
 
@@ -218,6 +231,7 @@ def run(args: argparse.Namespace) -> int:
             print(canonical_json(generation))
         else:
             _print_generation(generation)
+            print(f"Replay schema {events[index]['schema']}")
         return 0
 
     if args.command == "export":
@@ -225,6 +239,7 @@ def run(args: argparse.Namespace) -> int:
         summary = verify_events(events)
         target = write_html(args.html, events, title=args.title, replace=args.replace)
         print(f"Exported {summary['events']} verified generations to {target}")
+        print(f"Tip replay schema {events[-1]['schema']}")
         return 0
 
     raise EmberError(f"unknown command: {args.command}")
